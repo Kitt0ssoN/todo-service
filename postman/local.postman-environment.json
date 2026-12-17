@@ -1,0 +1,13 @@
+{
+  "id": "todo-service-local",
+  "name": "Todo Service - local",
+  "values": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "default",
+      "enabled": true
+    }
+  ],
+  "_postman_variable_scope": "environment"
+}

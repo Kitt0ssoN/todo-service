@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+.env
+.git/
+.gitignore
+README.md
+report.md
+postman/
