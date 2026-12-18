@@ -226,7 +226,11 @@ sudo docker compose up -d --build
 sudo docker compose ps
 ```
 
-После сборки контейнер `todo-db` переходит в состояние `healthy`, контейнер `todo-api` — в `started`, порт проброшен как `0.0.0.0:8000->8000/tcp`. Проверка: `curl http://127.0.0.1:8000/health` возвращает `{"status":"ok","database":"ok"}`.
+После сборки контейнеры `todo-db` и `todo-api` переходят в состояние `healthy` (`Up ... (healthy)`), порт проброшен как `0.0.0.0:8000->8000/tcp`. Проверка: `curl http://127.0.0.1:8000/health` возвращает `{"status":"ok","database":"ok"}`.
+
+Контейнеры, health-check и локальные образы на ВМ:
+
+![Контейнеры и health-check на ВМ](docs/screenshots/01-docker-health.png)
 
 > Примечание: в использованной ВМ официальные зеркала Docker Hub и зеркала пакетов Ubuntu были недоступны. Поэтому APT был переключён на `mirror.yandex.ru`, а образы `postgres:16-alpine` и `python:3.12-slim` загружены через зеркало `dockerhub.timeweb.cloud` и перетегированы локально:
 >
@@ -250,6 +254,8 @@ TOTAL: passed=12, failed=0
 ```
 
 Проверены: `GET /health`, `GET /tasks`, `POST /tasks` (201), `GET /tasks/{id}`, `PUT`, `PATCH`, пустой `PATCH` (400), `DELETE` (204), получение удалённой задачи (404), `GET /tasks/999999` (404), невалидный `POST` (422), фильтр `status=done`.
+
+![Вывод smoke-теста на ВМ](docs/screenshots/02-smoke-test.png)
 
 ### 8.2. Postman
 
@@ -280,12 +286,28 @@ newman run postman/todo-service.postman-collection.json \
 | Запросов | 10 |
 | Проверок (assertions) | 17 |
 | Ошибок | 0 |
-| Длительность | 917 мс |
-| Среднее время ответа | 10 мс (мин. 5 мс, макс. 29 мс) |
+| Длительность | 676 мс |
+| Среднее время ответа | 22 мс (мин. 5 мс, макс. 51 мс) |
+
+Все 10 запросов коллекции через Newman:
+
+![Postman-коллекция через Newman: запросы 1–6](docs/screenshots/03-newman-requests-1.png)
+
+![Postman-коллекция через Newman: запросы 7–10, проверки ошибок 404 и 422](docs/screenshots/04-newman-requests-2.png)
+
+Итоговая таблица прогона:
+
+![Итоги прогона Newman: 10 запросов, 17 проверок, 0 ошибок](docs/screenshots/05-newman-summary.png)
 
 ### 8.3. Внешняя доступность
 
 Через сервис Check-Host с узлов в разных странах отправлен запрос `http://213.219.215.232:8000/health`: узлы `jp1` (Япония) и `tr1` (Турция) получили `HTTP 200 OK` (0.39 с и 0.16 с). Узлы `pl2`, `ru1`, `vn1` вернули `Connection timed out` — ограничение маршрутизации на стороне этих узлов; сервис доступен из внешней сети.
+
+### 8.4. Репозиторий на GitHub
+
+Проект опубликован в публичном репозитории <https://github.com/Kitt0ssoN/todo-service> (ветка `main`), в репозитории лежат код, `Dockerfile`, `docker-compose.yml`, Postman-коллекция, скрипт проверки и этот отчёт:
+
+![Репозиторий todo-service на GitHub](docs/screenshots/06-github-repo.png)
 
 ## 9. Вывод
 
