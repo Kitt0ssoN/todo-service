@@ -11,12 +11,13 @@
 ## Запуск
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/Kitt0ssoN/todo-service.git
 cd todo-service
 docker compose up --build -d
 ```
 
 Сервис: `http://localhost:8000`, Swagger: `http://localhost:8000/docs`.
+Отчёт по лабораторной работе: [report.md](report.md).
 
 ## API
 
@@ -58,3 +59,17 @@ curl "http://localhost:8000/tasks?status=todo&limit=10"
 Импортировать `postman/todo-service.postman-collection.json`, переменная `baseUrl`
 по умолчанию `http://localhost:8000`. Коллекция содержит 10 запросов с тестами,
 включая проверки ошибок 404 и 422.
+
+Также коллекцию и окружение `postman/local.postman-environment.json` можно
+прогнать из консоли через Newman:
+
+```bash
+newman run postman/todo-service.postman-collection.json \
+  -e postman/local.postman-environment.json
+```
+
+## Дымовой тест
+
+```bash
+python3 scripts/smoke-test.py
+```
