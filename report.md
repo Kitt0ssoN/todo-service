@@ -226,11 +226,25 @@ sudo docker compose up -d --build
 sudo docker compose ps
 ```
 
-После сборки контейнеры `todo-db` и `todo-api` переходят в состояние `healthy` (`Up ... (healthy)`), порт проброшен как `0.0.0.0:8000->8000/tcp`. Проверка: `curl http://127.0.0.1:8000/health` возвращает `{"status":"ok","database":"ok"}`.
+После сборки контейнеры `todo-db` и `todo-api` переходят в состояние `healthy`, порт проброшен как `0.0.0.0:8000->8000/tcp`. Фактический вывод команд на ВМ:
 
-Контейнеры, health-check и локальные образы на ВМ:
+```text
+$ sudo docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
+NAME      STATUS                    PORTS
+todo-api  Up 52 minutes (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+todo-db   Up 53 minutes (healthy)   5432/tcp
 
-![Контейнеры и health-check на ВМ](docs/screenshots/01-docker-health.png)
+$ curl -s http://127.0.0.1:8000/health
+{"status":"ok","database":"ok"}
+
+$ sudo docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}"
+REPOSITORY:TAG                                         SIZE
+todo-service-main-api:latest                           309MB
+postgres:16-alpine                                     435MB
+dockerhub.timeweb.cloud/library/postgres:16-alpine     435MB
+python:3.12-slim                                       179MB
+dockerhub.timeweb.cloud/library/python:3.12-slim       179MB
+```
 
 > Примечание: в использованной ВМ официальные зеркала Docker Hub и зеркала пакетов Ubuntu были недоступны. Поэтому APT был переключён на `mirror.yandex.ru`, а образы `postgres:16-alpine` и `python:3.12-slim` загружены через зеркало `dockerhub.timeweb.cloud` и перетегированы локально:
 >
@@ -250,12 +264,24 @@ sudo docker compose ps
 На ВМ выполнен `python3 scripts/smoke-test.py` (стандартная библиотека Python, 12 проверок):
 
 ```
-TOTAL: passed=12, failed=0
+$ python3 scripts/smoke-test.py
+[PASS] GET /health -> 200
+[PASS] GET /tasks -> 200, items array
+[PASS] POST /tasks -> 201
+[PASS] GET /tasks/{id} -> 200
+[PASS] PUT /tasks/{id} -> 200
+[PASS] PATCH /tasks/{id} -> 200
+[PASS] PATCH /tasks/{id} empty -> 400
+[PASS] DELETE /tasks/{id} -> 204
+[PASS] GET удалённой -> 404 task_not_found
+[PASS] GET /tasks/999999 -> 404
+[PASS] POST invalid -> 422 details
+[PASS] GET /tasks?status=done -> 200
+
+ИТОГ: passed=12, failed=0
 ```
 
 Проверены: `GET /health`, `GET /tasks`, `POST /tasks` (201), `GET /tasks/{id}`, `PUT`, `PATCH`, пустой `PATCH` (400), `DELETE` (204), получение удалённой задачи (404), `GET /tasks/999999` (404), невалидный `POST` (422), фильтр `status=done`.
-
-![Вывод smoke-теста на ВМ](docs/screenshots/02-smoke-test.png)
 
 ### 8.2. Postman
 
@@ -286,18 +312,62 @@ newman run postman/todo-service.postman-collection.json \
 | Запросов | 10 |
 | Проверок (assertions) | 17 |
 | Ошибок | 0 |
-| Длительность | 676 мс |
-| Среднее время ответа | 22 мс (мин. 5 мс, макс. 51 мс) |
+| Длительность | 670 мс |
+| Среднее время ответа | 22 мс (мин. 9 мс, макс. 51 мс) |
 
-Все 10 запросов коллекции через Newman:
+Вывод прогона на ВМ (Newman 6.2.3, `--reporter-cli-no-banner --reporter-cli-no-assertions`):
 
-![Postman-коллекция через Newman: запросы 1–6](docs/screenshots/03-newman-requests-1.png)
+```text
+Todo Service (LR Microservice)
 
-![Postman-коллекция через Newman: запросы 7–10, проверки ошибок 404 и 422](docs/screenshots/04-newman-requests-2.png)
+→ 01. Health
+  GET http://127.0.0.1:8000/health [200 OK, 156B, 51ms]
 
-Итоговая таблица прогона:
+→ 02. Создать задачу
+  POST http://127.0.0.1:8000/tasks [201 Created, 341B, 26ms]
 
-![Итоги прогона Newman: 10 запросов, 17 проверок, 0 ошибок](docs/screenshots/05-newman-summary.png)
+→ 03. Список задач
+  GET http://127.0.0.1:8000/tasks?limit=10&offset=0 [200 OK, 1.05kB, 12ms]
+
+→ 04. Фильтр по статусу
+  GET http://127.0.0.1:8000/tasks?status=done [200 OK, 376B, 12ms]
+
+→ 05. Получить задачу по id
+  GET http://127.0.0.1:8000/tasks/7 [200 OK, 336B, 9ms]
+
+→ 06. Полное обновление (PUT)
+  PUT http://127.0.0.1:8000/tasks/7 [200 OK, 360B, 27ms]
+
+→ 07. Частичное обновление (PATCH)
+  PATCH http://127.0.0.1:8000/tasks/7 [200 OK, 360B, 23ms]
+
+→ 08. Удалить задачу
+  DELETE http://127.0.0.1:8000/tasks/7 [204 No Content, 81B, 27ms]
+
+→ 09. Ошибка: задача не найдена (404)
+  GET http://127.0.0.1:8000/tasks/7 [404 Not Found, 211B, 19ms]
+
+→ 10. Ошибка: некорректные данные (422)
+  POST http://127.0.0.1:8000/tasks [422 Unprocessable Entity, 471B, 19ms]
+
+┌──────────────────────────┬──────────┬──────────┐
+│                          │ executed │  failed  │
+├──────────────────────────┼──────────┼──────────┤
+│ iterations               │        1 │        0 │
+├──────────────────────────┼──────────┼──────────┤
+│ requests                 │       10 │        0 │
+├──────────────────────────┼──────────┼──────────┤
+│ test-scripts             │       10 │        0 │
+├──────────────────────────┼──────────┼──────────┤
+│ prerequest-scripts       │        0 │        0 │
+├──────────────────────────┼──────────┼──────────┤
+│ assertions               │       17 │        0 │
+└──────────────────────────┴──────────┴──────────┘
+
+total run duration: 670ms
+total data received: 2.5kB (approx)
+average response time: 22ms [min: 9ms, max: 51ms, s.d.: 11ms]
+```
 
 ### 8.3. Внешняя доступность
 
